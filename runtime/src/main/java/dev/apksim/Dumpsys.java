@@ -179,8 +179,8 @@ final class Dumpsys {
       return "Unable to find package: " + pkg + "\n";
     }
     ApplicationInfo ai = pi.applicationInfo;
-    StringBuilder b = new StringBuilder();
-    if (name == null) b.append("Packages:\n");
+    StringBuilder b = new StringBuilder(HostShell.on() ? providers(app) : "");
+    if (name == null || b.length() > 0) b.append("Packages:\n");
     b.append("  Package [").append(pkg).append("] (").append(hash(pkg)).append("):\n");
     b.append("    userId=").append(UID).append('\n');
     b.append("    pkg=Package{").append(hash(pkg)).append(' ').append(pkg).append("}\n");
@@ -212,6 +212,26 @@ final class Dumpsys {
     b.append("      runtime permissions:\n");
     for (String r : runtime) b.append(r);
     return b.toString();
+  }
+
+  /** The app's content providers, as a device lists them ahead of its package record. */
+  private static String providers(Application app) {
+    android.content.pm.ProviderInfo[] all;
+    try {
+      all = app.getPackageManager().getPackageInfo(app.getPackageName(), PackageManager.GET_PROVIDERS).providers;
+    } catch (PackageManager.NameNotFoundException e) {
+      return "";
+    }
+    if (all == null || all.length == 0) return "";
+    StringBuilder own = new StringBuilder("Registered ContentProviders:\n"), by = new StringBuilder("\nContentProvider Authorities:\n");
+    for (var p : all) {
+      String name = new android.content.ComponentName(p.packageName, p.name).flattenToShortString(), record = "    Provider{" + hash(p.name) + " " + name + "}\n";
+      own.append("  ").append(name).append(":\n").append(record);
+      for (String a : p.authority == null ? new String[0] : p.authority.split(";")) {
+        by.append("  [").append(a).append("]:\n").append(record).append("      applicationInfo=ApplicationInfo{").append(hash(p.packageName)).append(" ").append(p.packageName).append("}\n");
+      }
+    }
+    return own.append(by).append("\n").toString();
   }
 
   private static boolean isRuntime(PackageManager pm, String p) {

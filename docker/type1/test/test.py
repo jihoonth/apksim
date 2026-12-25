@@ -66,6 +66,7 @@ def serve(port, tls):
 serve(a.port, False); serve(a.port + 1, True)
 
 # --- the shell
+check("provider authorities", sh(f"dumpsys package {P}"), re.compile(r"ContentProvider Authorities:\n  \[[^\]]+\]:\n    Provider\{\w+ dev\.type1\.probe/"))
 check("id", sh("id"), re.compile(r"^uid=2000\(shell\)"))
 check("exit status", subprocess.run([a.adb, "-s", a.serial, "shell", "exit 7"]).returncode, 7)
 check("pipes, variables, stderr", sh("X=3; echo a b | tr a-z A-Z; echo $((X+1)); ls /none 2>/dev/null || echo no"), "A B\n4\nno\n")

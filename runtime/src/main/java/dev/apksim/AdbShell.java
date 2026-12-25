@@ -1839,6 +1839,7 @@ final class AdbShell {
     AdbLog.install();
     boolean dump = false;
     boolean clear = false;
+    boolean crash = false;  // -b crash: what the runtime logs of a crash (tag AndroidRuntime, a native one's DEBUG)
     boolean binary = false;
     List<String> formats = new ArrayList<>();
     long sinceNanos = Long.MIN_VALUE;
@@ -1878,7 +1879,8 @@ final class AdbShell {
           print("logcat: --proto is not supported here; use -v long -v epoch or -B\n");
           return 1;
         }
-        case "-b", "-m", "--max-count", "-f", "-r", "-n", "-G", "--pid", "--buffer" -> i++;
+        case "-b", "--buffer" -> crash = a.get(++i).equals("crash");
+        case "-m", "--max-count", "-f", "-r", "-n", "-G", "--pid" -> i++;
         case "-g" -> {
           print("main: ring buffer is " + 20_000 + " lines, " + AdbLog.since(0, 0).lines().size() + " used\n");
           return 0;
@@ -1922,11 +1924,12 @@ final class AdbShell {
     if (!dump && stream != null) stream.at = new AdbServer.At(line, index, cwd, null);
     long pid = AdbLog.pid();
     int uid = appUid();
-    long from = tail >= 0 ? Math.max(0, AdbLog.next() - tail) : 0;
+    long from = tail >= 0 && !crash ? Math.max(0, AdbLog.next() - tail) : 0;
     while (true) {
       AdbLog.Batch b = AdbLog.since(from, dump ? 0 : 500);
       for (AdbLog.Line l : b.lines()) {
         if (rank(l.level()) < rank(levels.getOrDefault(l.tag(), fallback))) continue;
+        if (crash && !(l.tag().equals("AndroidRuntime") && l.level() == 'E' || l.tag().equals("DEBUG") && l.level() == 'F')) continue;
         if (regex != null && !regex.matcher(l.text()).find()) continue;
         if (l.epochNanos() < sinceNanos) continue;
         if (binary) out.write(LogcatFormat.binary(l, pid, uid));

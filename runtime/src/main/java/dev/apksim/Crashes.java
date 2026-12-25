@@ -147,6 +147,11 @@ final class Crashes {
       // Lost, as a device loses a write its settings provider had not saved yet.
     }
     try {
+      HostShell.crashed();
+    } catch (Throwable ignored) {
+      // The exit stands.
+    }
+    try {
       Storage.deleteScratch();
     } catch (Throwable ignored) {
       // Swept at the next launch.

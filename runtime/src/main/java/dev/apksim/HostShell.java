@@ -53,16 +53,61 @@ final class HostShell {
 
   private HostShell() {}
 
+  /**
+   * The app has crashed: on a device its process ends and the device stays, with the crash in the log. Here one process is
+   * both, so it takes its own place with the app stopped and the log kept. Returns when it could not, or when the app
+   * crashes as its process starts, which would go round for ever; the exit then stands.
+   */
+  static void crashed() {
+    if (!on() || Restarts.handed("crashed") != null && Updates.stopAsked) return;
+    System.err.println("[apksim] the device stays on without the app; start it again with am start or monkey");
+    System.err.println("[apksim] could not stay on: " + Restarts.crashed());
+  }
+
+  /** This process is about to be replaced (a stop, a crash, an update): a device's log goes on. */
+  static void leaving() {
+    if (on()) AdbLog.save(log());
+  }
+
+  private static Path log() {
+    return Path.of(DIR, "app", "log");
+  }
+
+  /** The log the process before left ({@link #leaving}), taken once. */
+  static Path keptLog() {
+    return on() && Files.exists(log()) ? log() : null;
+  }
+
   static boolean on() {
     return DIR != null;
   }
 
-  /** Whether the line needs no shell: one command of apksim's without anything a shell would read. */
+  /**
+   * Whether apksim's own shell runs the line: one command of apksim's without anything a shell would read. Also several,
+   * one after another, when `am force-stop` is among them: that replaces this process, the container's sh would lose its
+   * connection with it, and apksim's shell goes on with the rest in the new one.
+   */
   static boolean plain(String line) {
+    if (!line.contains("force-stop")) return one(line, false);
+    int from = 0;
+    boolean quoted = false;
+    for (int i = 0; i < line.length(); i++) {
+      char c = line.charAt(i);
+      if (c == '\'') quoted = !quoted;
+      if (quoted || c != ';' && !line.startsWith("&&", i)) continue;
+      if (!one(line.substring(from, i), true)) return false;
+      if (c == '&') i++;
+      from = i + 1;
+    }
+    return line.substring(from).isBlank() || one(line.substring(from), true);
+  }
+
+  private static boolean one(String line, boolean steps) {
     String t = line.strip();
     int end = 0;
     while (end < t.length() && !Character.isWhitespace(t.charAt(end))) end++;
-    if (!OWN.contains(t.substring(0, end))) return false;
+    String name = t.substring(0, end).replace("'", "");
+    if (!OWN.contains(name) && !(steps && java.util.Set.of("cd", "echo", "sleep", "true").contains(name))) return false;
     boolean quoted = false;
     for (int i = 0; i < t.length(); i++) {
       char c = t.charAt(i);

@@ -62,6 +62,48 @@ public class ShadowSimPackageManager extends ShadowApplicationPackageManager {
     return pi;
   }
 
+  /** Robolectric has the flags-object variant (API 33) of the other two components only. */
+  @Implementation(minSdk = 33)
+  protected android.content.pm.ActivityInfo getActivityInfo(
+      android.content.ComponentName name,
+      @org.robolectric.annotation.ClassName("android.content.pm.PackageManager$ComponentInfoFlags") Object flags)
+      throws PackageManager.NameNotFoundException {
+    return super.getActivityInfo(name, (int) ((PackageManager.ComponentInfoFlags) flags).getValue());
+  }
+
+  @Implementation(minSdk = 33)
+  protected android.content.pm.ProviderInfo getProviderInfo(
+      android.content.ComponentName name,
+      @org.robolectric.annotation.ClassName("android.content.pm.PackageManager$ComponentInfoFlags") Object flags)
+      throws PackageManager.NameNotFoundException {
+    return super.getProviderInfo(name, (int) ((PackageManager.ComponentInfoFlags) flags).getValue());
+  }
+
+  @Implementation(minSdk = 33)
+  protected android.content.pm.ProviderInfo resolveContentProvider(String authority, @org.robolectric.annotation.ClassName("android.content.pm.PackageManager$ComponentInfoFlags") Object flags) {
+    return super.resolveContentProvider(authority, (int) ((PackageManager.ComponentInfoFlags) flags).getValue());
+  }
+
+  @Implementation(minSdk = 33)
+  protected android.content.pm.ProviderInfo resolveContentProviderAsUser(String authority, @org.robolectric.annotation.ClassName("android.content.pm.PackageManager$ComponentInfoFlags") Object flags, int user) {
+    return super.resolveContentProviderAsUser(authority, (int) ((PackageManager.ComponentInfoFlags) flags).getValue(), user);
+  }
+
+  @Implementation(minSdk = 33)
+  protected java.util.List<android.content.pm.ResolveInfo> queryIntentContentProviders(android.content.Intent intent, @org.robolectric.annotation.ClassName("android.content.pm.PackageManager$ResolveInfoFlags") Object flags) {
+    return super.queryIntentContentProviders(intent, (int) ((PackageManager.ResolveInfoFlags) flags).getValue());
+  }
+
+  @Implementation(minSdk = 33)
+  protected java.util.List<android.content.pm.ResolveInfo> queryIntentContentProvidersAsUser(android.content.Intent intent, @org.robolectric.annotation.ClassName("android.content.pm.PackageManager$ResolveInfoFlags") Object flags, int user) {
+    return super.queryIntentContentProvidersAsUser(intent, (int) ((PackageManager.ResolveInfoFlags) flags).getValue(), user);
+  }
+
+  @Implementation(minSdk = 33)
+  protected java.util.List<android.content.pm.ProviderInfo> queryContentProviders(String process, int uid, @org.robolectric.annotation.ClassName("android.content.pm.PackageManager$ComponentInfoFlags") Object flags) {
+    return super.queryContentProviders(process, uid, (int) ((PackageManager.ComponentInfoFlags) flags).getValue());
+  }
+
   @Implementation
   @Override
   protected int checkPermission(String permission, String packageName) {

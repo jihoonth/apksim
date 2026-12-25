@@ -8,6 +8,7 @@ p.add_argument("--adb", default="adb"); p.add_argument("--serial", required=True
 a = p.parse_args()
 P = "dev.type1.probe"
 bad = []
+T0 = time.time()
 
 
 def adb(*x, binary=False, timeout=40):
@@ -21,7 +22,7 @@ def sh(c, **k):
 
 def check(name, got, want):
     ok = want(got) if callable(want) else want.search(got) is not None if hasattr(want, "search") else got == want
-    print(("ok    " if ok else "WRONG ") + name + ("" if ok else ": " + repr(got)[:500]), flush=True)
+    print("%5.1f " % (time.time() - T0) + ("ok    " if ok else "WRONG ") + name + ("" if ok else ": " + repr(got)[:500]), flush=True)
     if not ok:
         bad.append(name)
 
@@ -157,5 +158,37 @@ png = adb("exec-out", "screencap", "-p", binary=True)
 check("screenshot", png[:4] == b"\x89PNG" and len(png) > 8000, True)
 if a.shot:
     Path(a.shot).write_bytes(png)
+check("force-stop with more after it", sh(f"cd /data/local/tmp && 'am' 'force-stop' '{P}'; echo stopped; am start -n {P}/.Main"), re.compile(r"^stopped\nStarting: Intent"))
+check("a new process after it", sh("sleep 1; logcat -d -s PROBE | grep -c kept="), lambda g: int(g) >= 2)
+# The app crashes, five times over: the device stays, with the crash in its log, the app's files and no process left behind.
+sh(f"am force-stop {P}; am start -n {P}/.Main --es packages 1; sleep 1")
+check("package manager with flags", re.findall(r"packages=(.*)", sh("logcat -d -s PROBE"))[-1:], ["activity:true service:false receiver:true provider:false package:true application:true installed:true resolve:true query:1 service-resolve:true authority:true"])
+for n in range(5):
+    sh(f"am force-stop {P}; am start -n {P}/.Main --es crash n{n}")
+    for _ in range(40):
+        time.sleep(0.3)
+        try:
+            adb("disconnect", a.serial), adb("connect", a.serial)
+            if f"probe crash n{n}" in sh("logcat -d -b crash", timeout=5) and not sh(f"pidof {P}", timeout=5).strip():
+                break
+        except subprocess.TimeoutExpired:
+            pass
+check("crashes in the log", re.findall(r"IllegalStateException: probe crash (n\d)", sh("logcat -d -b crash")), lambda g: set(g) >= {"n0", "n1", "n2", "n3", "n4"})
+check("no app in front after a crash", sh("dumpsys activity activities | grep -c 'mResumedActivity: Act'"), "0\n")
+check("the app starts again", (sh(f"am start -n {P}/.Main"), time.sleep(2), sh("dumpsys activity activities | grep mResumed"))[-1], re.compile(P))
+check("its files after a crash", re.findall(r"kept=(.*)", sh("logcat -d -s PROBE"))[-1:], ["5"])
+check("a page after a crash", [n["text"] for n in nodes() if n["text"] in ("안녕 WebView", "대기")], ["안녕 WebView", "대기"])
+# One that crashes as its process starts, before anything asks for it, ends the container instead of going round.
+sh(f"am force-stop {P}; am start -n {P}/.Main --es die 1")
+gone = False
+for _ in range(20):
+    time.sleep(0.5)
+    adb("disconnect", a.serial)
+    if gone := "connected to" not in adb("connect", a.serial) or "1" not in sh("getprop sys.boot_completed"):
+        time.sleep(3)
+        gone = "connected to" not in adb("connect", a.serial) or "1" not in sh("getprop sys.boot_completed")
+        if gone:
+            break
+check("an app that cannot start", gone, True)
 print("\n%s" % ("ALL OK" if not bad else "%d WRONG: %s" % (len(bad), ", ".join(bad))))
 sys.exit(bool(bad))

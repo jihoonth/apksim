@@ -48,7 +48,7 @@ final class Updates {
    * build it brings, and starts no activity: `flutter run` stops the app, installs it and starts it with extras of its
    * own, in a process it expects to be new. Input ends it too (Host.dispatch): someone uses the app that is still there.
    */
-  static volatile boolean stopAsked;
+  static volatile boolean stopAsked = Restarts.handed("crashed") != null;
 
   /** Whether the next install starts the app over, the build it runs too: asked for, and this launch can restart. */
   static boolean startsOver() {

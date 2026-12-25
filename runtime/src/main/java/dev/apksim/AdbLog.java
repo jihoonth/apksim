@@ -53,6 +53,7 @@ final class AdbLog {
       return;
     }
     tee = new PrintStream(new TeeOut(), true, StandardCharsets.UTF_8);
+    restore();
     intercept();
     awaitNative();
     Thread t = new Thread(() -> {
@@ -67,6 +68,42 @@ final class AdbLog {
     }, "apksim-adb-log");
     t.setDaemon(true);
     t.start();
+  }
+
+  /** Writes the last lines for the process that takes this one's place (HostShell.leaving). */
+  static synchronized void save(java.nio.file.Path to) {
+    takeNative();
+    try (var o = new java.io.DataOutputStream(new java.io.BufferedOutputStream(java.nio.file.Files.newOutputStream(to)))) {
+      int skip = Math.max(0, ring.size() - 5000);
+      for (Line l : ring) {
+        if (skip-- > 0) continue;
+        o.writeChar(l.level());
+        Updates.text(o, l.tag());
+        Updates.text(o, l.msg());
+        o.writeLong(l.tid());
+        o.writeLong(l.epochNanos());
+      }
+    } catch (java.io.IOException e) {
+      System.err.println("[apksim] the log is not kept: " + e);
+    }
+  }
+
+  private static void restore() {
+    java.nio.file.Path from = HostShell.keptLog();
+    if (from == null) return;
+    try (var i = new java.io.DataInputStream(new java.io.BufferedInputStream(java.nio.file.Files.newInputStream(from)))) {
+      while (true) {
+        char level = i.readChar();
+        put(line(level, Updates.text(i), Updates.text(i), i.readLong(), i.readLong()));
+      }
+    } catch (java.io.IOException end) {
+      // All of it, or what could be read.
+    }
+    try {
+      java.nio.file.Files.deleteIfExists(from);
+    } catch (java.io.IOException e) {
+      // Read again by the next.
+    }
   }
 
   private static synchronized void intercept() {

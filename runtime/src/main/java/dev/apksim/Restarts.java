@@ -170,6 +170,11 @@ final class Restarts {
     return relaunch(recent(), "stop=" + id + ";stopped=1;", sockets);
   }
 
+  /** Restarts without an activity after the app's crash (HostShell.crashed). */
+  static String crashed() {
+    return relaunch(recent(), "stopped=1;crashed=1;", new int[0]);
+  }
+
   /** Whether {@code am force-stop} came before this launch: no activity until something starts one. */
   static boolean stopped() {
     return handed("stopped") != null;
@@ -196,6 +201,7 @@ final class Restarts {
       // Restarting anyway.
     }
     Updates.keep();
+    HostShell.leaving();
     return Standby.relaunch(state.toString(), sockets);
   }
 

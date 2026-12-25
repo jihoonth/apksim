@@ -44,8 +44,39 @@ public class Main extends Activity {
 
   void js(String s, java.util.function.Consumer<String> r) { web.evaluateJavascript(s, r::accept); }
 
+  interface Ask { Object of() throws Exception; }
+
+  /** The package manager's calls that take a flags object (API 33): which of them do not answer. */
+  void packages() {
+    android.content.pm.PackageManager p = getPackageManager();
+    var c = android.content.pm.PackageManager.ComponentInfoFlags.of(0); var r = android.content.pm.PackageManager.ResolveInfoFlags.of(0);
+    var i = android.content.pm.PackageManager.PackageInfoFlags.of(0); var a = android.content.pm.PackageManager.ApplicationInfoFlags.of(0);
+    String own = getPackageName(); Intent main = new Intent(Intent.ACTION_MAIN).setPackage(own);
+    Map<String, Ask> all = new LinkedHashMap<>();
+    all.put("activity", () -> p.getActivityInfo(new ComponentName(this, Main.class), c).exported);
+    all.put("service", () -> p.getServiceInfo(new ComponentName(this, Closed.class), c).exported);
+    all.put("receiver", () -> p.getReceiverInfo(new ComponentName(this, Heard.class), c).exported);
+    all.put("provider", () -> p.getProviderInfo(new ComponentName(this, Data2.class), c).exported);
+    all.put("package", () -> p.getPackageInfo(own, i).packageName.equals(own));
+    all.put("application", () -> p.getApplicationInfo(own, a).packageName.equals(own));
+    all.put("installed", () -> p.getInstalledPackages(i).size() > 0 && p.getInstalledApplications(a).size() > 0);
+    all.put("resolve", () -> p.resolveActivity(main, r) != null);
+    all.put("query", () -> p.queryIntentActivities(main, r).size() + p.queryIntentServices(main, r).size() + p.queryBroadcastReceivers(main, r).size() + p.queryIntentContentProviders(main, r).size());
+    all.put("service-resolve", () -> p.resolveService(new Intent(this, Open.class), r) != null);
+    all.put("authority", () -> p.resolveContentProvider(own + ".open", c) != null);
+    String o = "";
+    for (var e : all.entrySet()) { try { o += e.getKey() + ":" + e.getValue().of() + " "; } catch (Throwable t) { o += e.getKey() + ":" + t.getClass().getSimpleName() + " "; } }
+    say("packages", o.trim());
+  }
+
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    File kept = new File(getFilesDir(), "kept");
+    say("kept", kept.length());
+    if (getIntent().hasExtra("crash")) try (FileWriter w = new FileWriter(kept, true)) { w.write("x"); } catch (IOException e) { say("kept", e); }
+    if (getIntent().hasExtra("die")) try { new File(getFilesDir(), "die").createNewFile(); throw new IllegalStateException("probe dies"); } catch (IOException e) { say("die", e); }
+    if (getIntent().hasExtra("crash")) throw new IllegalStateException("probe crash " + getIntent().getStringExtra("crash"));
+    if (getIntent().hasExtra("packages")) packages();
     web = new WebView(this);
     setContentView(web);
     web.setWebViewClient(new WebViewClient() {

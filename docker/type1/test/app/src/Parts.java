@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.*;
 import java.io.*;
 
+class App extends Application { public void onCreate() { super.onCreate(); if (new File(getFilesDir(), "die").exists()) throw new IllegalStateException("probe dies as it starts"); } }
 class Guarded extends Activity {}
 class Open extends Service { public IBinder onBind(Intent i) { return null; } public int onStartCommand(Intent i, int f, int s) { Main.say("service", "open"); return START_NOT_STICKY; } }
 class Closed extends Service { public IBinder onBind(Intent i) { return null; } public int onStartCommand(Intent i, int f, int s) { Main.say("service", "closed"); return START_NOT_STICKY; } }

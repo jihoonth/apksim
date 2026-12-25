@@ -7,9 +7,13 @@ RUN apt-get update -q && apt-get install -y -q --no-install-recommends curl zip 
 WORKDIR /src
 RUN curl -fsSL -o /train.apk https://github.com/aglose/apksim/releases/download/v0.105.0/apksim-testapp-0.105.0.apk && \
     echo "10e79a171ec55b17f290c121a999b86c59830226226ad74cd58d58a0813faabe  /train.apk" | sha256sum -c -
-COPY . .
-RUN testapks/composeapp/gradlew -q --no-daemon -p "$PWD" deps --console=plain && \
+# A layer of its own, so a change of the code does not fetch the libraries again (Maven Central answers 429 to that).
+COPY settings.gradle.kts build.gradle.kts ./
+COPY testapks/composeapp/gradlew testapks/composeapp/
+COPY testapks/composeapp/gradle testapks/composeapp/gradle/
+RUN for t in 0 30 90; do sleep $t; testapks/composeapp/gradlew -q --no-daemon -p "$PWD" deps --console=plain && break; done && ls work/lib/*.jar > /dev/null && \
     for a in work/lib/*.aar; do [ ! -e "$a" ] || unzip -p "$a" classes.jar > "${a%.aar}.jar"; done
+COPY . .
 RUN TRAIN_APK=/train.apk bash docker/type1/build.sh /
 
 FROM ghcr.io/aglose/apksim:0.105.0@sha256:a924d853dabf2c4419ee0344f6b1b4c117133fa615ea4ffffd34535b02300f10 AS chromium

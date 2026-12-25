@@ -33,7 +33,8 @@ The first argument is the APK; the rest are apksim's options.
 ## What differs from a device still
 
 - Everything upstream's limitations say: Android 17 (API 37) only, no Play Services, one app and one process, `lib/x86_64` only.
-- `am force-stop` starts the process over. In a line with pipes, variables or redirection it cannot (it says so): send it on a line of
+- `pm clear` and `pm uninstall` (`adb uninstall`) stop the app and delete all its data, shared storage included; the app stays installed.
+- These and `am force-stop` start the process over. In a line with pipes, variables or redirection it cannot (it says so): send it on a line of
   its own, or with plain commands before and after it.
 - The shell's permissions are a rule (the platform's own, except `BIND_*`), not the list in com.android.shell's manifest.
 - `ls`, `cat` and the like are GNU's, not toybox's. The app's kernel uid (10100) is not the one its PackageManager says.

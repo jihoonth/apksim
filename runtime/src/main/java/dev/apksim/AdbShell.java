@@ -847,6 +847,18 @@ final class AdbShell {
   }
 
   /** Restarts the instance by [how], whose next one prints [answer] and goes on with the command line. Returns why it failed. */
+  /** Starts the process over with the app stopped and its data deleted, as `pm clear` leaves it. Returns only why it could not. */
+  private String wiped() throws Exception {
+    String why = stream == null ? "send it on a line of its own" : Updates.cannotStop();
+    if (why != null) return why;
+    HostShell.wipe = true;
+    try {
+      return restart("Success\n", Updates::stop);
+    } finally {
+      HostShell.wipe = false;
+    }
+  }
+
   private String restart(String answer, Restart how) throws Exception {
     boolean told = redirected;
     long before = file == null ? 0 : file.size();
@@ -1485,6 +1497,8 @@ final class AdbShell {
       case "uninstall" -> {
         String which = a.get(a.size() - 1);
         if (which.equals(pkg)) {
+          // What matters of it here: the app stopped and its data gone. The app itself stays installed (docs/type1.md).
+          if (HostShell.on() && !a.contains("-k") && wiped() == null) return 0;
           print("Failure [DELETE_FAILED_INTERNAL_ERROR: " + pkg + " is the app this instance runs]\n");
           return 1;
         }
@@ -1546,6 +1560,14 @@ final class AdbShell {
       case "clear" -> {
         // A device kills the app's process and deletes its data, and the device stays up. Here the instance is both
         // the process and the device, and the app's open files (databases) would outlive a delete underneath it.
+        if (HostShell.on()) {
+          if (!a.get(a.size() - 1).equals(pkg)) {
+            print("Failed\n");
+            return 1;
+          }
+          print("Failed: " + wiped() + "\n");
+          return 1;
+        }
         print("Failed: APKSIM_RUNNING: the app's data is in use by this instance; relaunch it with --fresh, or quit it and"
             + " run scripts/ctl.py erase " + pkg + "\n");
         return 1;

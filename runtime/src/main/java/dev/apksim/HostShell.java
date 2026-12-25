@@ -53,6 +53,9 @@ final class HostShell {
 
   private HostShell() {}
 
+  /** The process that takes this one's place starts with the app's data deleted. */
+  static volatile boolean wipe;
+
   /**
    * The app has crashed: on a device its process ends and the device stays, with the crash in the log. Here one process is
    * both, so it takes its own place with the app stopped and the log kept. Returns when it could not, or when the app
@@ -84,11 +87,11 @@ final class HostShell {
 
   /**
    * Whether apksim's own shell runs the line: one command of apksim's without anything a shell would read. Also several,
-   * one after another, when `am force-stop` is among them: that replaces this process, the container's sh would lose its
+   * one after another, when `am force-stop`, `pm clear` or `pm uninstall` is among them: that replaces this process, the container's sh would lose its
    * connection with it, and apksim's shell goes on with the rest in the new one.
    */
   static boolean plain(String line) {
-    if (!line.contains("force-stop")) return one(line, false);
+    if (!line.contains("force-stop") && !line.contains("clear") && !line.contains("uninstall")) return one(line, false);
     int from = 0;
     boolean quoted = false;
     for (int i = 0; i < line.length(); i++) {

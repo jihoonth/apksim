@@ -202,6 +202,7 @@ final class Restarts {
     }
     Updates.keep();
     HostShell.leaving();
+    if (HostShell.wipe) state.append(";clear=1");
     return Standby.relaunch(state.toString(), sockets);
   }
 

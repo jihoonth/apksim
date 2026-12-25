@@ -178,6 +178,10 @@ check("no app in front after a crash", sh("dumpsys activity activities | grep -c
 check("the app starts again", (sh(f"am start -n {P}/.Main"), time.sleep(2), sh("dumpsys activity activities | grep mResumed"))[-1], re.compile(P))
 check("its files after a crash", re.findall(r"kept=(.*)", sh("logcat -d -s PROBE"))[-1:], ["5"])
 check("a page after a crash", [n["text"] for n in nodes() if n["text"] in ("안녕 WebView", "대기")], ["안녕 WebView", "대기"])
+check("pm clear", sh(f"pm clear {P}; am start -n {P}/.Main"), re.compile(r"^Success\nStarting: Intent"))
+check("its data is gone", (time.sleep(1.5), re.findall(r"kept=(.*)", sh("logcat -d -s PROBE"))[-1:])[1], ["0"])
+sh(f"am force-stop {P}; am start -n {P}/.Main --es crash again"); time.sleep(2); adb("connect", a.serial)
+check("uninstall and install", (adb("uninstall", P), sh(f"am start -n {P}/.Main"), time.sleep(1.5), re.findall(r"kept=(.*)", sh("logcat -d -s PROBE"))[-1:])[-1], ["0"])
 # One that crashes as its process starts, before anything asks for it, ends the container instead of going round.
 sh(f"am force-stop {P}; am start -n {P}/.Main --es die 1")
 gone = False

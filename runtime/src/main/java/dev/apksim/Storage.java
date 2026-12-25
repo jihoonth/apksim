@@ -167,6 +167,7 @@ final class Storage {
         if (l != null) {
           held = l;
           heldSlot = kept;
+          if (Restarts.handed("clear") != null) clearDataDir(dir);
           return dir;
         }
         lock.close();

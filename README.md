@@ -1,5 +1,9 @@
 # [![apksim — Run and test Android apps without an emulator. The sample app in dark and light mode.](website/assets/showcase/apksim.webp)](https://apksim.dev/latest/)
 
+> **Fork, branch `type1`.** Changes for inspecting an APK in an isolated container (shell as uid 2000, a real
+> Chrome WebView, method hooks in place of Frida, crash survival) are described in [docs/type1.md](docs/type1.md).
+> Upstream is [aglose/apksim](https://github.com/aglose/apksim).
+
 <p align="center">
   <a href="https://github.com/aglose/apksim/releases"><img src="https://img.shields.io/github/v/release/aglose/apksim" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0 license"></a>

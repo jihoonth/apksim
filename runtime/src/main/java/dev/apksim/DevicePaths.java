@@ -112,7 +112,11 @@ public final class DevicePaths {
    * exist as on a device. True when the app may be told {@link #ROOT}: file calls on it now reach [sdcard]. When the
    * mapping was wanted and does not come up, one stderr line says why: the app then sees the host folder.
    */
+  /** Where shared storage really is, or null (HostShell links it for programs outside this process). */
+  static volatile Path sdcard;
+
   static synchronized boolean map(Path sdcard) {
+    DevicePaths.sdcard = sdcard;
     if ("false".equals(System.getProperty("apksim.devicePaths")) || "0".equals(System.getenv("APKSIM_DEVICE_PATHS"))) {
       return false;
     }

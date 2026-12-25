@@ -69,6 +69,7 @@ final class AdbServer {
   private AdbServer() {}
 
   static void start(int requested) throws IOException {
+    HostShell.start();
     String bind = System.getProperty("apksim.controlBind");
     InetAddress on = bind == null ? InetAddress.getLoopbackAddress() : InetAddress.getByName(bind);
     ServerSocket server = null;
@@ -636,7 +637,11 @@ final class AdbServer {
         if (service.equals("sync:")) {
           sync(s);
         } else if (service.equals("root:") || service.equals("unroot:")) {
-          s.out.write("adbd is already running as root\n".getBytes(StandardCharsets.UTF_8));
+          boolean root = service.equals("root:");
+          s.out.write((!HostShell.on() ? "adbd is already running as root\n"
+              : root ? "adbd cannot run as root in production builds\n" : "adbd not running as root\n").getBytes(StandardCharsets.UTF_8));
+        } else if (HostShell.on()) {
+          hostShell(s, service);
         } else {
           // "shell:CMD" (or "shell,OPTIONS:CMD") and "exec:CMD". exec-out has no terminal in between, which
           // the raw stream here never has either: both deliver bytes as written.
@@ -676,6 +681,34 @@ final class AdbServer {
       } finally {
         s.close();
       }
+    }
+
+    /** Every shell service with {@link HostShell} on: a line of apksim's own commands here, the rest in a real shell. */
+    private void hostShell(Stream s, String service) throws Exception {
+      int colon = service.indexOf(':');
+      String cmd = service.substring(colon + 1), options = service.substring(0, colon) + ",";
+      boolean v2 = options.startsWith("shell,") && options.contains(",v2,"), terminal = options.contains(",pty,") || cmd.isBlank() && !options.startsWith("exec")
+          && !options.contains(",raw,");
+      if (answered(s, false, v2)) return;
+      OutputStream out = v2 ? HostShell.frames(s.out, 1) : s.out, err = v2 ? HostShell.frames(s.out, 2) : s.out;
+      InputStream in = v2 ? HostShell.input(s.in) : s.in;
+      int status = 1;
+      if (!awaitFramework()) {
+        err.write("apksim: still starting, retry\n".getBytes(StandardCharsets.UTF_8));
+      } else if (!s.isClosed()) {
+        try {
+          HostShell.prepare();
+          String line = s.at != null && s.at.line() != null ? s.at.line() : cmd;
+          if (s.at != null || HostShell.plain(line)) status = new AdbShell(out, in, s::isClosed).on(s).as(HostShell.uid, "/").run(line, s.at);
+          else status = HostShell.spawn(HostShell.uid, cmd.isBlank() ? java.util.List.of("/system/bin/sh", "-i") : java.util.List.of("/system/bin/sh", "-c", cmd), "/", terminal, in, out, err, s::isClosed);
+        } catch (IOException e) {
+          throw e;
+        } catch (Exception e) {
+          err.write(("error: " + e + "\n").getBytes(StandardCharsets.UTF_8));
+        }
+      }
+      if (v2) s.out.write(new byte[] {3, 1, 0, 0, 0, (byte) status});
+      s.out.flush();
     }
 
     /**
@@ -729,7 +762,7 @@ final class AdbServer {
       String device = System.getProperty("apksim.device", "phone");
       // fixed_push_mkdir: the device makes a pushed file's folders (otherwise adb runs `mkdir -p` first).
       return "device::ro.product.name=apksim;ro.product.model=apksim_" + device + ";ro.product.device=apksim_" + device
-          + ";features=fixed_push_mkdir";
+          + ";features=" + (HostShell.on() ? "shell_v2," : "") + "fixed_push_mkdir";
     }
   }
 
@@ -923,11 +956,11 @@ final class AdbServer {
       switch (id) {
         case "STAT" -> {
           Path p = AdbShell.Paths.host(path, "/");
-          int[] st = AdbShell.Paths.stat(path, p);
+          int[] st = HostShell.denied(path) ? new int[3] : AdbShell.Paths.stat(path, p);
           s.out.write(msg("STAT", st[0], st[1], st[2]));
         }
         case "LIST" -> {
-          for (AdbShell.Paths.Entry e : AdbShell.Paths.list(path)) {
+          for (AdbShell.Paths.Entry e : HostShell.denied(path) ? java.util.List.<AdbShell.Paths.Entry>of() : AdbShell.Paths.list(path)) {
             byte[] name = e.name().getBytes(StandardCharsets.UTF_8);
             s.out.write(msg("DENT", e.mode(), e.size(), e.mtime(), name.length));
             s.out.write(name);
@@ -941,7 +974,9 @@ final class AdbServer {
           Path p = AdbShell.Paths.host(target, "/");
           Path tmp = null;
           OutputStream file = null;
-          if (p == null) {
+          if (HostShell.denied(target)) {
+            error = target + ": Permission denied";
+          } else if (p == null) {
             error = target + ": apksim maps only /sdcard, /data/local/tmp and the app's /data/data folder";
           } else {
             try {
@@ -1001,7 +1036,9 @@ final class AdbServer {
         }
         case "RECV" -> {
           Path p = AdbShell.Paths.host(path, "/");
-          if (p == null || !Files.isRegularFile(p)) {
+          if (HostShell.denied(path)) {
+            fail(s.out, "open failed: Permission denied");
+          } else if (p == null || !Files.isRegularFile(p)) {
             fail(s.out, "remote object '" + path + "' does not exist");
           } else {
             try (InputStream file = Files.newInputStream(p)) {

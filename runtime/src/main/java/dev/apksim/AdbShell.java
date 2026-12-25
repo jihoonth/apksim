@@ -97,6 +97,15 @@ final class AdbShell {
     return this;
   }
 
+  /** Whom it answers (HostShell): 0, the root upstream's shell always is, unless told. */
+  private int uid;
+
+  AdbShell as(int uid, String cwd) {
+    this.uid = uid;
+    this.cwd = cwd;
+    return this;
+  }
+
   /** Runs one command line, as `adb shell CMD` does. */
   int run(String line) throws Exception {
     return run(line, 0);
@@ -409,7 +418,7 @@ final class AdbShell {
 
   private static final int EXIT = Integer.MIN_VALUE;
 
-  private int exec(List<String> a) throws Exception {
+  int exec(List<String> a) throws Exception {
     // Leading NAME=VALUE assignments and `exec` change nothing here.
     while (!a.isEmpty() && (a.get(0).matches("[A-Za-z_][A-Za-z0-9_]*=.*") || a.get(0).equals("exec"))) a = a.subList(1, a.size());
     if (a.isEmpty()) return 0;
@@ -436,6 +445,14 @@ final class AdbShell {
         if (tabDeadline != 0) ms = Math.max(0, Math.min(ms, (tabDeadline - System.nanoTime()) / 1_000_000));
         Thread.sleep(ms);
         return 0;
+      }
+      case "content" -> {
+        return ContentCommand.run(args, uid, in, out);
+      }
+      case "hook" -> {
+        String r = MethodHooks.command(args);
+        print(r + "\n");
+        return r.startsWith("error") || r.startsWith("usage") ? 1 : 0;
       }
       case "id" -> {
         print("uid=0(root) gid=0(root) groups=0(root) context=u:r:su:s0\n");
@@ -521,6 +538,7 @@ final class AdbShell {
         }
         int i = 1;
         if (i + 1 < args.size() && args.get(i).equals("--user")) i += 2;
+        if (HostShell.on()) return HostShell.runAs(a, in, out, gone);
         String saved = cwd;
         cwd = "/data/data/" + pkg();
         try {
@@ -931,6 +949,10 @@ final class AdbShell {
         print("Starting: " + describe(in) + "\n");
         long t0 = System.nanoTime();
         String r;
+        ResolveInfo to = uid == 0 ? null : onMain(() -> app().getPackageManager().resolveActivity(in, 0));
+        if (to != null && to.activityInfo != null && to.activityInfo.packageName.equals(pkg())) {
+          if (!allowed(() -> ShellAccess.component(uid, "starting", in, to.activityInfo, to.activityInfo.permission))) return 255;
+        }
         if (p.onlyView()) {
           // A plain deep link is the `open URL` control command.
           r = control("open", in.getDataString());
@@ -956,6 +978,15 @@ final class AdbShell {
         Intent in = p.intent;
         Updates.stopAsked = false;
         print("Starting service: " + describe(in) + "\n");
+        ResolveInfo to = uid == 0 ? null : onMain(() -> app().getPackageManager().resolveService(in, 0));
+        if (to != null && to.serviceInfo != null) {
+          try {
+            ShellAccess.component(uid, "Accessing service", in, to.serviceInfo, to.serviceInfo.permission);
+          } catch (SecurityException e) {
+            print("Error: Requires permission " + (to.serviceInfo.exported ? to.serviceInfo.permission : "not exported from uid " + app().getApplicationInfo().uid) + "\n");
+            return 255;
+          }
+        }
         ComponentName c = onMain(() -> app().startService(in));
         if (c == null) {
           print("Error: Not found; no service started.\n");
@@ -984,6 +1015,15 @@ final class AdbShell {
         // delivery (issue 452); the lock stays, as sends from several threads can still pair them wrongly. Not taken on the main thread, which waits by
         // running the queue a holder on another thread needs, so a main-thread broadcast overlapping a thread's is not
         // serialized; and a broadcast whose 10 s wait times out lets the next one go while it may still be in flight.
+        ShellAccess.Reach reach = ShellAccess.receivers(uid, in);
+        for (String why : reach.refused()) {
+          android.util.Log.w("BroadcastQueue", why);
+          System.err.println("[apksim] am broadcast: " + why);
+        }
+        if (reach.allowed() == 0) {  // as a device answers: only its log says why nothing got it
+          print("Broadcast completed: result=0\n");
+          return 0;
+        }
         if (!main) BROADCASTS.lock();
         String r;
         try {
@@ -1041,6 +1081,17 @@ final class AdbShell {
         print("Error: Unknown command: " + op + "\n");
         return 1;
       }
+    }
+  }
+
+  /** Runs a check of ShellAccess's; false, with a device's words for it, when it refuses. */
+  private boolean allowed(Runnable check) throws IOException {
+    try {
+      check.run();
+      return true;
+    } catch (SecurityException e) {
+      print("\nException occurred while executing 'start':\njava.lang.SecurityException: " + e.getMessage() + "\n");
+      return false;
     }
   }
 
@@ -2715,7 +2766,7 @@ final class AdbShell {
       return "/" + String.join("/", parts);
     }
 
-    private static Map<String, Path> mounts() throws IOException {
+    static Map<String, Path> mounts() throws IOException {
       Map<String, Path> m = new HashMap<>();
       Path tmp = Path.of(System.getProperty("java.io.tmpdir"), "data-local-tmp");
       Files.createDirectories(tmp);

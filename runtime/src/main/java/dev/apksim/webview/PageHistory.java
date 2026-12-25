@@ -231,6 +231,10 @@ final class PageHistory {
     @Override protected WebBackForwardList clone() { return new Copy(items, index); }
   }
 
+  static WebHistoryItem item(String url, String original, String title) {
+    return new Item(url, original, title);
+  }
+
   private static final class Item extends WebHistoryItem {
     private final String url;
     private final String original;

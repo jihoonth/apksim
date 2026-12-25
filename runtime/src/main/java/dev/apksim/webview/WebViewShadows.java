@@ -61,7 +61,9 @@ final class WebViewShadows {
         WebViewFactoryProvider empty = ReflectionHelpers.createDeepProxy(WebViewFactoryProvider.class);
         provider = (WebViewFactoryProvider) Proxy.newProxyInstance(WebViewShadows.class.getClassLoader(),
             new Class<?>[] {WebViewFactoryProvider.class}, (self, method, args) -> method.getName().equals("createWebView")
-                ? SimWebView.provider((WebView) args[0], (WebView.PrivateAccess) args[1])
+                ? java.io.File.separatorChar == '/' && !System.getProperty("os.name").startsWith("Mac")
+                    ? ChromeWebView.provider((WebView) args[0], (WebView.PrivateAccess) args[1])
+                    : SimWebView.provider((WebView) args[0], (WebView.PrivateAccess) args[1])
                 : method.invoke(empty, args));
       }
       return provider;

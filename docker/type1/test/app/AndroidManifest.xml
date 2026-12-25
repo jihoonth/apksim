@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.type1.probe" android:versionCode="1" android:versionName="1.0">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <permission android:name="dev.type1.probe.OWN" android:protectionLevel="signature"/>
+  <application android:label="Probe" android:usesCleartextTraffic="true">
+    <activity android:name=".Main" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+    <activity android:name=".Guarded" android:exported="true" android:permission="dev.type1.probe.OWN"/>
+    <service android:name=".Open" android:exported="true"/>
+    <service android:name=".Closed" android:exported="false"/>
+    <receiver android:name=".Heard" android:exported="true"/>
+    <receiver android:name=".Unheard" android:exported="false"/>
+    <provider android:name=".Data" android:authorities="dev.type1.probe.open" android:exported="true"/>
+    <provider android:name=".Data2" android:authorities="dev.type1.probe.closed" android:exported="false"/>
+    <provider android:name=".Data3" android:authorities="dev.type1.probe.guarded" android:exported="true" android:readPermission="dev.type1.probe.OWN"/>
+  </application>
+</manifest>

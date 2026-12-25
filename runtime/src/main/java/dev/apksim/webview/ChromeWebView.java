@@ -1109,9 +1109,16 @@ final class ChromeWebView {
     send("Input.dispatchKeyEvent", "type", "keyUp", "key", name, "code", name, "windowsVirtualKeyCode", code);
   }
 
-  private static final Map<Integer, String> KEYS = Map.of(KeyEvent.KEYCODE_ENTER, "Enter", KeyEvent.KEYCODE_DEL, "Backspace", KeyEvent.KEYCODE_FORWARD_DEL, "Delete",
-      KeyEvent.KEYCODE_TAB, "Tab", KeyEvent.KEYCODE_DPAD_LEFT, "ArrowLeft", KeyEvent.KEYCODE_DPAD_RIGHT, "ArrowRight", KeyEvent.KEYCODE_DPAD_UP, "ArrowUp",
-      KeyEvent.KEYCODE_DPAD_DOWN, "ArrowDown", KeyEvent.KEYCODE_PAGE_DOWN, "PageDown", KeyEvent.KEYCODE_PAGE_UP, "PageUp");
+  private static final Map<Integer, String> KEYS = Map.ofEntries(
+      Map.entry(KeyEvent.KEYCODE_ENTER, "Enter"), Map.entry(KeyEvent.KEYCODE_DEL, "Backspace"), Map.entry(KeyEvent.KEYCODE_FORWARD_DEL, "Delete"),
+      Map.entry(KeyEvent.KEYCODE_TAB, "Tab"), Map.entry(KeyEvent.KEYCODE_DPAD_LEFT, "ArrowLeft"), Map.entry(KeyEvent.KEYCODE_DPAD_RIGHT, "ArrowRight"),
+      Map.entry(KeyEvent.KEYCODE_DPAD_UP, "ArrowUp"), Map.entry(KeyEvent.KEYCODE_DPAD_DOWN, "ArrowDown"), Map.entry(KeyEvent.KEYCODE_PAGE_DOWN, "PageDown"),
+      Map.entry(KeyEvent.KEYCODE_PAGE_UP, "PageUp"), Map.entry(KeyEvent.KEYCODE_MOVE_HOME, "Home"), Map.entry(KeyEvent.KEYCODE_MOVE_END, "End"));
+
+  /** The page's key codes (Windows') of those names. */
+  private static final Map<String, Integer> CODES = Map.ofEntries(Map.entry("Enter", 13), Map.entry("Backspace", 8), Map.entry("Delete", 46), Map.entry("Tab", 9),
+      Map.entry("ArrowLeft", 37), Map.entry("ArrowUp", 38), Map.entry("ArrowRight", 39), Map.entry("ArrowDown", 40), Map.entry("PageUp", 33),
+      Map.entry("PageDown", 34), Map.entry("End", 35), Map.entry("Home", 36));
 
   public boolean dispatchKeyEvent(KeyEvent e) {
     WebViewClient c = client;
@@ -1122,8 +1129,7 @@ final class ChromeWebView {
     if (name == null && ch == 0) return view.super_dispatchKeyEvent(e);
     if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
     if (name == null) send("Input.insertText", "text", new String(Character.toChars(ch)));
-    else key(name, Map.of("Enter", 13, "Backspace", 8, "Delete", 46, "Tab", 9, "ArrowLeft", 37, "ArrowRight", 39, "ArrowUp", 38, "ArrowDown", 40, "PageDown", 34, "PageUp", 33).get(name),
-        name.equals("Enter") ? "\r" : null);
+    else key(name, CODES.get(name), name.equals("Enter") ? "\r" : null);
     return true;
   }
 

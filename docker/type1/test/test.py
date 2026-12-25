@@ -151,6 +151,7 @@ def tap(**want):
 time.sleep(1)
 check("page texts in the dump", [n["text"] for n in nodes() if n["text"] in ("안녕 WebView", "대기", "딥링크")], ["안녕 WebView", "대기", "딥링크"])
 check("typing into a page", (tap(resource_id="name"), sh("input text probe123"), time.sleep(0.4), tap(text="보내기"), [n["text"] for n in nodes() if n["text"].startswith("입력")])[-1], ["입력: probe123"])
+check("home, end and backspace in a page", (tap(resource_id="name"), sh("input keyevent KEYCODE_MOVE_HOME; input text ab; input keyevent 123 67 67; input text Z"), time.sleep(0.4), [n["text"] for n in nodes() if n.get("resource-id", "").endswith("name")])[-1], ["abprobe1Z"])
 tap(text="딥링크")
 png = adb("exec-out", "screencap", "-p", binary=True)
 check("screenshot", png[:4] == b"\x89PNG" and len(png) > 8000, True)

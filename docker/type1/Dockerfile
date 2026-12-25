@@ -1,8 +1,11 @@
 # The image Type1 runs APKs in: upstream's release image with this fork's runtime, a Chromium for WebViews and a shell
 # user of its own (docs/type1.md). It builds from the repository alone, on any PC with Docker (amd64):
 #   docker build -t type1-apksim -f docker/type1/Dockerfile https://github.com/jihoonth/apksim.git#COMMIT
+# For APKs that only have arm64 libraries, on an amd64 PC (Docker Desktop runs arm64 images under qemu):
+#   docker build -t type1-apksim-arm64 --platform linux/arm64 -f docker/type1/Dockerfile https://github.com/jihoonth/apksim.git#COMMIT
 # Not for publishing: Chrome for Testing is downloaded from Google at build time and its terms are Google's.
-FROM eclipse-temurin:24-jdk AS build
+# Java only, the same for either CPU: built on this PC's own.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:24-jdk AS build
 RUN apt-get update -q && apt-get install -y -q --no-install-recommends curl zip unzip git python3 && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 RUN curl -fsSL -o /train.apk https://github.com/aglose/apksim/releases/download/v0.105.0/apksim-testapp-0.105.0.apk && \
@@ -16,17 +19,27 @@ RUN for t in 0 30 90; do sleep $t; testapks/composeapp/gradlew -q --no-daemon -p
 COPY . .
 RUN TRAIN_APK=/train.apk bash docker/type1/build.sh /
 
-FROM ghcr.io/aglose/apksim:0.105.0@sha256:a924d853dabf2c4419ee0344f6b1b4c117133fa615ea4ffffd34535b02300f10 AS chromium
+FROM --platform=linux/amd64 ghcr.io/aglose/apksim:0.105.0@sha256:a924d853dabf2c4419ee0344f6b1b4c117133fa615ea4ffffd34535b02300f10 AS chromium
 ARG CHROMIUM=159.0.8154.112
 ARG CHROMIUM_SHA256=698e182d4e1144476a76e1453057a7cd8b4a5532270ff8813942df620b02a802
 RUN apt-get update -q && apt-get install -y -q --no-install-recommends curl unzip && \
     curl -fsSL -o /tmp/c.zip "https://storage.googleapis.com/chrome-for-testing-public/$CHROMIUM/linux64/chrome-headless-shell-linux64.zip" && \
     echo "$CHROMIUM_SHA256  /tmp/c.zip" | sha256sum -c - && cd /opt && unzip -q /tmp/c.zip && mv chrome-headless-shell-linux64 chromium
 
-FROM ghcr.io/aglose/apksim:0.105.0@sha256:a924d853dabf2c4419ee0344f6b1b4c117133fa615ea4ffffd34535b02300f10
+FROM --platform=linux/amd64 ghcr.io/aglose/apksim:0.105.0@sha256:a924d853dabf2c4419ee0344f6b1b4c117133fa615ea4ffffd34535b02300f10 AS base-amd64
 RUN apt-get update -q && apt-get install -y -q --no-install-recommends libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libdbus-1-3 \
       libxkbcommon0 libasound2t64 libgbm1 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libcairo2 libpango-1.0-0 libcups2t64 fontconfig && \
     rm -rf /var/lib/apt/lists/* && mkdir -p /usr/share/fonts && ln -s /opt/apksim/work/runtime/fonts /usr/share/fonts/android && fc-cache -f
+
+# WebView's Chromium stays amd64, with its libraries beside arm64's: this PC's kernel runs it as it is, without qemu.
+FROM --platform=linux/arm64 ghcr.io/aglose/apksim:0.105.0@sha256:a924d853dabf2c4419ee0344f6b1b4c117133fa615ea4ffffd34535b02300f10 AS base-arm64
+COPY --from=base-amd64 /usr/lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu
+COPY --from=base-amd64 /usr/lib64/ld-linux-x86-64.so.2 /usr/lib64/ld-linux-x86-64.so.2
+COPY --from=base-amd64 /etc/fonts /etc/fonts
+COPY --from=base-amd64 /var/cache/fontconfig /var/cache/fontconfig
+RUN ln -s usr/lib64 /lib64 && mkdir -p /usr/share/fonts && ln -s /opt/apksim/work/runtime/fonts /usr/share/fonts/android
+
+FROM base-$TARGETARCH
 COPY --from=chromium /opt/chromium /opt/chromium
 RUN userdel ubuntu 2>/dev/null; groupadd -g 2000 shell && useradd -u 2000 -g 2000 -d / -s /system/bin/sh shell && \
     groupadd -g 10100 app && useradd -u 10100 -g 10100 -m -d /home/app -s /system/bin/sh app

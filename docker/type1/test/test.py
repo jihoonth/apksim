@@ -5,6 +5,7 @@ from pathlib import Path
 
 p = argparse.ArgumentParser()
 p.add_argument("--adb", default="adb"); p.add_argument("--serial", required=True); p.add_argument("--port", type=int, default=8791); p.add_argument("--shot", default="")
+p.add_argument("--slow", type=int, default=1, help="waits after a restart this many times longer: 4 for the arm64 image under qemu")
 a = p.parse_args()
 P = "dev.type1.probe"
 bad = []
@@ -175,21 +176,21 @@ for n in range(5):
             pass
 check("crashes in the log", re.findall(r"IllegalStateException: probe crash (n\d)", sh("logcat -d -b crash")), lambda g: set(g) >= {"n0", "n1", "n2", "n3", "n4"})
 check("no app in front after a crash", sh("dumpsys activity activities | grep -c 'mResumedActivity: Act'"), "0\n")
-check("the app starts again", (sh(f"am start -n {P}/.Main"), time.sleep(2), sh("dumpsys activity activities | grep mResumed"))[-1], re.compile(P))
+check("the app starts again", (sh(f"am start -n {P}/.Main"), time.sleep(2 * a.slow), sh("dumpsys activity activities | grep mResumed"))[-1], re.compile(P))
 check("its files after a crash", re.findall(r"kept=(.*)", sh("logcat -d -s PROBE"))[-1:], ["5"])
 check("a page after a crash", [n["text"] for n in nodes() if n["text"] in ("안녕 WebView", "대기")], ["안녕 WebView", "대기"])
 check("pm clear", sh(f"pm clear {P}; am start -n {P}/.Main"), re.compile(r"^Success\nStarting: Intent"))
-check("its data is gone", (time.sleep(1.5), re.findall(r"kept=(.*)", sh("logcat -d -s PROBE"))[-1:])[1], ["0"])
-sh(f"am force-stop {P}; am start -n {P}/.Main --es crash again"); time.sleep(2); adb("connect", a.serial)
-check("uninstall and install", (adb("uninstall", P), sh(f"am start -n {P}/.Main"), time.sleep(1.5), re.findall(r"kept=(.*)", sh("logcat -d -s PROBE"))[-1:])[-1], ["0"])
+check("its data is gone", (time.sleep(1.5 * a.slow), re.findall(r"kept=(.*)", sh("logcat -d -s PROBE"))[-1:])[1], ["0"])
+sh(f"am force-stop {P}; am start -n {P}/.Main --es crash again"); time.sleep(2 * a.slow); adb("connect", a.serial)
+check("uninstall and install", (adb("uninstall", P), sh(f"am start -n {P}/.Main"), time.sleep(1.5 * a.slow), re.findall(r"kept=(.*)", sh("logcat -d -s PROBE"))[-1:])[-1], ["0"])
 # One that crashes as its process starts, before anything asks for it, ends the container instead of going round.
 sh(f"am force-stop {P}; am start -n {P}/.Main --es die 1")
 gone = False
-for _ in range(20):
-    time.sleep(0.5)
+for _ in range(20 * a.slow):
+    time.sleep(0.5 * a.slow)
     adb("disconnect", a.serial)
     if gone := "connected to" not in adb("connect", a.serial) or "1" not in sh("getprop sys.boot_completed"):
-        time.sleep(3)
+        time.sleep(3 * a.slow)
         gone = "connected to" not in adb("connect", a.serial) or "1" not in sh("getprop sys.boot_completed")
         if gone:
             break

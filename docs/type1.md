@@ -32,7 +32,11 @@ The first argument is the APK; the rest are apksim's options.
 
 ## What differs from a device still
 
-- Everything upstream's limitations say: Android 17 (API 37) only, no Play Services, one app and one process, `lib/x86_64` only.
+- Everything upstream's limitations say: Android 17 (API 37) only, no Play Services, one app and one process.
+- Native libraries: `lib/x86_64` in the amd64 image. An APK with only `lib/arm64-v8a` runs in the arm64 one
+  (`docker build --platform linux/arm64`), which Docker Desktop on an amd64 PC translates with qemu: 15-45 s to the first
+  screen, 0.6-0.9 GB, seconds per screen dump. WebView's Chromium stays amd64 there and runs untranslated. 32-bit
+  libraries do not run in either.
 - `pm clear` and `pm uninstall` (`adb uninstall`) stop the app and delete all its data, shared storage included; the app stays installed.
 - These and `am force-stop` start the process over. In a line with pipes, variables or redirection it cannot (it says so): send it on a line of
   its own, or with plain commands before and after it.

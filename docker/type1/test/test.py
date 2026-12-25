@@ -159,6 +159,15 @@ png = adb("exec-out", "screencap", "-p", binary=True)
 check("screenshot", png[:4] == b"\x89PNG" and len(png) > 8000, True)
 if a.shot:
     Path(a.shot).write_bytes(png)
+
+
+def anon():
+    return int(re.search(r"^anon (\d+)", sh("cat /sys/fs/cgroup/memory.stat"), re.M)[1]) >> 20
+
+
+# Each screencap after a quiet moment once left 5.9 MB behind: a watched device was killed at its 2 GB within 5 minutes.
+grown = [adb("exec-out", "screencap", "-p", binary=True) and anon() for _ in range(60)]
+check("memory over 60 screenshots (MB)", grown[-1] - grown[9], lambda g: g < 100)
 check("force-stop with more after it", sh(f"cd /data/local/tmp && 'am' 'force-stop' '{P}'; echo stopped; am start -n {P}/.Main"), re.compile(r"^stopped\nStarting: Intent"))
 check("a new process after it", sh("sleep 1; logcat -d -s PROBE | grep -c kept="), lambda g: int(g) >= 2)
 # The app crashes, five times over: the device stays, with the crash in its log, the app's files and no process left behind.

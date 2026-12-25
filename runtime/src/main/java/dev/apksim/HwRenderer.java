@@ -435,10 +435,11 @@ final class HwRenderer {
   /**
    * Releases the idle {@link ImageReader} and its native {@code HostBufferQueue} pixel buffer (~5.6 MB on a phone,
    * ~16 MB on a tablet) while the instance is quiet. The next {@link #draw} (or screenshot via {@code flushRaster})
-   * recreates it on demand. Off with {@code -Dapksim.idleSurfaceTrim=false}.
+   * recreates it on demand. Off with {@code -Dapksim.idleSurfaceTrim=false}, and off by default on Linux: its native
+   * runtime does not free a closed ImageReader's buffer, so each trim and redraw leaked one (5.9 MB per screencap).
    */
   void trimIdleSurface() {
-    if ("false".equals(System.getProperty("apksim.idleSurfaceTrim"))) return;
+    if (!Boolean.parseBoolean(System.getProperty("apksim.idleSurfaceTrim", String.valueOf(HostOs.MAC)))) return;
     idle.acquireUninterruptibly();
     try {
       if (reader == null) return;

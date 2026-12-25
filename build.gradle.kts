@@ -2,7 +2,11 @@ import java.nio.file.FileSystems
 import java.nio.file.Files as NioFiles
 
 plugins { java }
-repositories { mavenCentral(); google() }
+repositories {
+  // Google's mirror of Central first: Central answers 429 to repeated image builds, and Gradle stops at that.
+  maven("https://maven-central.storage-download.googleapis.com/maven2/")
+  mavenCentral(); google()
+}
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 sourceSets { main { java.srcDirs("runtime/src/main/java") } }
 dependencies {
